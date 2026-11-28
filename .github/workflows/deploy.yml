@@ -9,7 +9,10 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "0 5 * * *"   # every day, including weekends
+    # Twice a day, every day: GitHub often starts scheduled runs hours late, and the
+    # Guardian text must be replaced within 24 hours.
+    - cron: "0 5 * * *"
+    - cron: "0 17 * * *"
   workflow_dispatch:
   workflow_call:
 
