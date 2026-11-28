@@ -19,13 +19,14 @@ import datetime as dt
 import json
 import os
 import sys
+import time
 
 import requests
 
 from pipeline.common import DATA, OUT
 
 URL = "https://content.guardianapis.com/search"
-BATCH = 50  # max page-size
+BATCH = 10  # ids per request (~1,000-char URL); 50 gave HTTP 414 URI Too Long
 FIELDS = "headline,byline,body,firstPublicationDate"
 
 
@@ -42,9 +43,16 @@ def fetch(ids: list[str], key: str) -> dict:
     articles = {}
     for i in range(0, len(ids), BATCH):
         chunk = ids[i:i + BATCH]
-        r = requests.get(URL, params={"ids": ",".join(chunk), "page-size": BATCH,
-                                      "show-fields": FIELDS, "api-key": key}, timeout=60)
-        r.raise_for_status()
+        try:
+            r = requests.get(URL, params={"ids": ",".join(chunk), "page-size": BATCH,
+                                          "show-fields": FIELDS, "api-key": key}, timeout=60)
+            r.raise_for_status()
+        except requests.HTTPError as exc:
+            if r.status_code in (401, 403, 429):
+                raise  # bad key or quota: no point trying the other batches
+            print(f"Guardian batch {i // BATCH + 1} failed: {exc}", file=sys.stderr)
+            continue
+        time.sleep(1)  # developer key: 1 request per second
         for it in r.json()["response"].get("results", []):
             f = it.get("fields") or {}
             if not f.get("body"):
